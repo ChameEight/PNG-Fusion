@@ -1,0 +1,1200 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PNG 合成ツール複数対応版</title>
+    <style>
+        body {
+            font-family: "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+            padding: 15px;
+            max-width: 1000px;
+            margin: auto;
+            color: #333;
+            background-color: #f4f6f9;
+        }
+        h1 { text-align: center; font-size: 22px; color: #2c3e50; margin: 10px 0 20px 0; }
+        
+        .box {
+            background: #fff;
+            border: 1px solid #e1e4e8;
+            padding: 15px 20px;
+            margin-bottom: 15px;
+            border-radius: 10px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+        }
+        h3 { margin-top: 0; font-size: 16px; color: #34495e; border-bottom: 2px solid #f0f2f5; padding-bottom: 8px; margin-bottom: 15px; }
+        
+        /* ドラッグ＆ドロップエリア */
+        .file-input-container { display: flex; flex-direction: row; gap: 15px; align-items: stretch; }
+        .drop-zone {
+            flex: 1;
+            border: 2px dashed #b5c4d6;
+            border-radius: 8px;
+            padding: 25px 15px;
+            text-align: center;
+            background-color: #f8fafc;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+        .drop-zone:hover, .drop-zone.dragover { border-color: #007bff; background-color: #eef6ff; }
+        .drop-zone p { margin: 0; font-size: 15px; color: #333; pointer-events: none; line-height: 1.5; }
+        .drop-zone .icon { font-size: 28px; color: #8ba1b7; margin-bottom: 5px; pointer-events: none;}
+        .hidden-input { display: none !important; }
+        .file-name { margin-top: 10px; font-weight: bold; color: #007bff; word-break: break-all; font-size: 13px; }
+        
+        #pairCountDisplay { text-align: center; font-weight: bold; color: #28a745; margin-top: 15px; font-size: 15px; }
+
+        /* ボタン類 */
+        .btn {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            font-size: 15px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            display: inline-block;
+            font-weight: bold;
+        }
+        .btn:hover { background-color: #0056b3; }
+        .btn:disabled { background-color: #aaa; cursor: not-allowed; }
+        .btn-success { background-color: #28a745; }
+        .btn-success:hover { background-color: #218838; }
+        .btn-warning { background-color: #ff9800; }
+        .btn-warning:hover { background-color: #e68a00; }
+        .btn-danger { background-color: #dc3545; }
+        .btn-danger:hover { background-color: #c82333; }
+        .btn-sm { padding: 6px 12px; font-size: 13px; }
+
+        /* 丸い入れ替えボタン */
+        .swap-btn-container { display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        .btn-swap { 
+            background-color: #6c757d; width: 44px; height: 44px; padding: 0; 
+            border-radius: 50%; font-size: 20px; display: flex; justify-content: center; align-items: center; 
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .btn-swap:hover { background-color: #5a6268; }
+
+        /* 情報パネル */
+        .info-panel { background: #f8f9fa; padding: 15px; border-radius: 8px; border: 1px solid #dee2e6; height: 100%; box-sizing: border-box; }
+        .info-panel ul { list-style-type: none; padding-left: 0; margin: 0; font-size: 14px;}
+        .info-panel li { border-bottom: 1px dashed #ccc; padding: 8px 0; }
+        .info-panel li:last-child { border-bottom: none; padding-bottom: 0; }
+
+        /* ステータス */
+        #status { font-weight: bold; color: #d9534f; margin-bottom: 15px; text-align: center; font-size: 16px; white-space: pre-wrap; line-height: 1.4; }
+        .hidden { display: none !important; }
+
+        /* エディター周辺のレイアウト */
+        .editor-layout {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 15px;
+            width: 100%;
+        }
+
+        /* 左右のナビゲーションボタン */
+        .btn-nav {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 48px;
+            height: 48px;
+            font-size: 22px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            flex-shrink: 0;
+            transition: background-color 0.2s, transform 0.1s;
+        }
+        .btn-nav:hover { background-color: #0056b3; }
+        .btn-nav:active { transform: scale(0.95); }
+
+        /* キャンバス領域 */
+        .canvas-container-wrapper {
+            flex: 1;
+            min-width: 0;
+            max-width: 400px;
+            display: flex; justify-content: center; align-items: center; 
+            background-color: #343a40; border: 1px solid #212529; border-radius: 8px; 
+            overflow: auto; padding: 20px;
+        }
+        .canvas-container {
+            background-color: #2b3035; 
+            background-image: linear-gradient(45deg, #3a3f44 25%, transparent 25%), linear-gradient(-45deg, #3a3f44 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #3a3f44 75%), linear-gradient(-45deg, transparent 75%, #3a3f44 75%);
+            background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.5); border-radius: 4px;
+        }
+
+        /* 結果カードのスタイル */
+        .result-card {
+            flex: 1 1 200px;      
+            max-width: 220px;     
+            border: 1px solid #ddd; border-radius: 8px; 
+            padding: 15px; background: #fff; text-align: center; box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            display: flex; flex-direction: column; justify-content: space-between;
+        }
+        .result-preview-box {
+            height: 220px; display: flex; justify-content: center; align-items: center; margin-bottom: 10px;
+            background-image: linear-gradient(45deg, #eee 25%, transparent 25%), linear-gradient(-45deg, #eee 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #eee 75%), linear-gradient(-45deg, transparent 75%, #eee 75%);
+            background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0px; border-radius: 4px;
+            border: 1px solid #e1e4e8;
+        }
+
+        @media (max-width: 650px) {
+            .file-input-container { flex-direction: column; }
+            .swap-btn-container { transform: rotate(90deg); margin: 5px 0; }
+            .btn-nav { width: 36px; height: 36px; font-size: 16px; }
+            .editor-layout { gap: 8px; }
+        }
+    </style>
+</head>
+<body>
+
+<h1>PNG 一括合成ツール</h1>
+
+<div class="box">
+    <h3>1. 前景・後景の複数アップロード</h3>
+    <p style="font-size: 13px; color: #666; margin-top:0; margin-bottom:12px;">複数のファイルを選択・ドロップ可能です。<br><b>「ファイル名が完全一致する」</b>画像同士がペアとして合成されます。</p>
+    
+    <div class="file-input-container">
+        <div class="drop-zone" id="fgDropZone">
+            <div class="icon">🖼️</div>
+            <p><strong>前景用 PNG</strong><br><span style="font-size: 12px; color: #777;">ここにドロップ または クリック<br>(複数選択可)</span></p>
+            <input type="file" id="fgFile" accept="image/png" class="hidden-input" multiple>
+            <div class="file-name" id="fgFileName"></div>
+        </div>
+
+        <div class="swap-btn-container">
+            <button id="swapBtn" class="btn btn-swap" title="前景と後景のリストを入れ替える">⇄</button>
+            <span style="font-size: 11px; margin-top: 5px; color: #666; font-weight: bold;">入れ替え</span>
+        </div>
+
+        <div class="drop-zone" id="bgDropZone">
+            <div class="icon">🖼️</div>
+            <p><strong>後景用 PNG</strong><br><span style="font-size: 12px; color: #777;">ここにドロップ または クリック<br>(複数選択可)</span></p>
+            <input type="file" id="bgFile" accept="image/png" class="hidden-input" multiple>
+            <div class="file-name" id="bgFileName"></div>
+        </div>
+    </div>
+    
+    <div id="pairCountDisplay"></div>
+</div>
+
+<div class="box hidden" id="fileInfoArea">
+    <h3 style="margin-bottom: 10px;">2. 一律の基準設定とファイル情報</h3>
+    <p style="font-size: 13px; color: #666; margin-top:0; margin-bottom:12px;">※ここでの設定は<b>全てのペアに一律で適用</b>されます。</p>
+    
+    <div style="display: flex; gap: 15px; flex-wrap: wrap; margin-bottom: 20px;">
+        <label style="font-size: 14px; font-weight: bold;">
+            ① サイズ基準:
+            <select id="sizeBase" style="padding: 5px; border-radius: 4px;">
+                <option value="fg">前景画像</option>
+                <option value="bg" selected>後景画像</option>
+            </select>
+        </label>
+    </div>
+
+    <p style="font-size: 13px; color: #007bff; font-weight:bold; margin:0 0 5px 0;">▼ 現在プレビュー中のペアの情報</p>
+    <div style="display: flex; gap: 15px; flex-wrap: wrap;">
+        <div id="fgInfoPanel" class="info-panel" style="flex: 1; min-width: 250px;">
+            <h4 id="fgInfoTitle" style="margin-top: 0; color: #495057; font-size: 15px;">🖼️ 前景画像</h4>
+            <ul id="fgInfoList"></ul>
+        </div>
+        <div id="bgInfoPanel" class="info-panel" style="flex: 1; min-width: 250px;">
+            <h4 id="bgInfoTitle" style="margin-top: 0; color: #495057; font-size: 15px;">🖼️ 後景画像</h4>
+            <ul id="bgInfoList"></ul>
+        </div>
+    </div>
+</div>
+
+<div class="box hidden" id="adjustArea">
+    <h3 style="margin-bottom: 10px;">3. 配置調整 (個別)</h3>
+    
+    <!-- プルダウン領域 -->
+    <div style="text-align: center; margin-bottom: 15px; display: flex; justify-content: center; align-items: center; gap: 10px;">
+        <label for="pairSelect" style="font-weight: bold; font-size: 14px; color: #333;">編集する画像を選択:</label>
+        <select id="pairSelect" style="padding: 6px 10px; font-size: 15px; border-radius: 4px; border: 1px solid #ced4da; min-width: 250px; background-color: #fff; cursor: pointer;">
+        </select>
+    </div>
+    
+    <p style="font-size: 13px; color: #666; margin-top:0; margin-bottom:12px; text-align:center;">
+        青い枠線が出ている画像をマウスで操作して、合成位置やサイズ・角度を調整してください。<br>
+        <span style="color:#ff4757; font-weight:bold; font-size:13px;">※赤の点線枠内が、実際に合成される（書き出される）範囲です。枠外に出た部分も確認・操作できます。</span>
+    </p>
+
+    <!-- 操作対象選択領域 -->
+    <div style="background: #f1f3f5; padding: 12px; border-radius: 8px; margin-bottom: 15px; display: flex; flex-direction: column; align-items: center; gap: 8px; border: 1px solid #e1e4e8;">
+        <div style="font-weight: bold; font-size: 14px; color: #333; display: flex; gap: 15px; align-items: center;">
+            <span>🎯 操作する画像:</span>
+            <label style="cursor: pointer; display: flex; align-items: center; gap: 5px;">
+                <input type="radio" name="targetLayer" value="fg" checked> 前景を調整
+            </label>
+            <label style="cursor: pointer; display: flex; align-items: center; gap: 5px;">
+                <input type="radio" name="targetLayer" value="bg"> 後景を調整
+            </label>
+        </div>
+        <div id="layerNotice" style="font-size: 12px; color: #d9534f; margin-top: 5px;">
+            ※現在、前景画像を操作中です。
+        </div>
+    </div>
+
+    <!-- 左右のボタンとキャンバスのレイアウト -->
+    <div class="editor-layout">
+        <button id="prevPairBtn" class="btn btn-nav" title="前の画像">◀</button>
+        
+        <div class="canvas-container-wrapper" id="canvasWrapper">
+            <canvas id="fabricCanvas"></canvas>
+        </div>
+
+        <button id="nextPairBtn" class="btn btn-nav" title="次の画像">▶</button>
+    </div>
+</div>
+
+<div style="text-align: center; margin-bottom: 15px;">
+    <button id="processBtn" class="btn hidden" style="padding: 12px 40px; font-size: 18px; box-shadow: 0 4px 6px rgba(0,123,255,0.2);">✨ 一斉合成開始</button>
+</div>
+
+<div id="status" class="hidden">処理中...</div>
+
+<div id="resultArea" class="box hidden">
+    <h3 style="margin-bottom: 15px;">4. 合成結果一覧</h3>
+    
+    <div style="text-align: center; margin-bottom: 15px; background: #fff3cd; padding: 12px; border-radius: 8px; border: 1px solid #ffeeba;">
+        <span style="font-weight: bold; margin-right: 15px; color: #856404;">💾 保存時の容量設定:</span>
+        <label style="cursor: pointer; margin-right: 15px; font-weight: bold;"><input type="radio" name="saveSize" value="1024" checked> 1MB以下で保存</label>
+        <label style="cursor: pointer; font-weight: bold;"><input type="radio" name="saveSize" value="300"> 300KB以下で保存</label>
+        <label style="cursor: pointer; margin-right: 15px; font-weight: bold;"><input type="radio" name="saveSize" value="original"> 元の容量で保存</label>
+    </div>
+
+    <!-- 一括保存用ボタンエリア -->
+    <div style="text-align: center; margin-bottom: 25px; display: flex; justify-content: center; gap: 15px; flex-wrap: wrap;">
+        <button id="saveAllBtn" class="btn btn-success">📦 PNG一括保存 (ZIP)</button>
+    </div>
+    
+    <!-- ▼ここを追加▼ 一括保存用のステータス表示エリア -->
+    <div id="batchSaveStatus" class="hidden" style="font-weight: bold; color: #d9534f; margin-bottom: 25px; text-align: center; font-size: 16px;"></div>
+
+    <div id="resultList" style="display: flex; flex-wrap: wrap; gap: 20px; align-items: stretch; justify-content: center;">
+        <!-- JSで動的に追加されます -->
+    </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/upng-js@2.1.0/UPNG.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+<script>
+    let fgFilesList = [];
+    let bgFilesList = [];
+    let filePairs = [];
+    let currentPairIndex = 0;
+    
+    let fabricCanvasInstance = null;
+    let canvasScale = 1;         
+    let currentActiveFabricObj = null;
+    let currentActiveLayer = 'fg';
+    let currentFgUrl = null;
+    let currentBgUrl = null;
+    let isUpdatingPair = false;
+
+    // 一度でも合成を行ったかを判定するフラグ
+    let hasProcessedOnce = false;
+
+
+    // 画像情報を保持するキャッシュ
+    const pngInfoCache = new Map();
+
+    const WORK_MARGIN = 50;
+
+    // ボタンのテキストを状態に応じて更新する関数
+    function updateProcessBtnText() {
+        const btn = document.getElementById('processBtn');
+        if (!btn) return;
+        
+        if (!hasProcessedOnce) {
+            btn.innerHTML = '✨ 一斉合成開始';
+        } else {
+            const hasChanges = filePairs.some(p => p.needsRebuild);
+            if (hasChanges) {
+                btn.innerHTML = '✨ 再合成（変更を適用）';
+            } else {
+                btn.innerHTML = '✨ 再合成（変更した画像のみ）';
+            }
+        }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+        fabricCanvasInstance = new fabric.Canvas('fabricCanvas', { preserveObjectStacking: true });
+
+        // キャンバス上の操作（移動・変形等）を検知して、再合成フラグをONにする
+        fabricCanvasInstance.on('object:modified', () => {
+            if (filePairs.length > 0) {
+                filePairs[currentPairIndex].needsRebuild = true;
+                updateProcessBtnText();
+            }
+        });
+
+	//Ctrl + 矢印キーで画像を微調整する機能
+        window.addEventListener('keydown', (e) => {
+            // Ctrlキー（Macの場合はCommandキーも）が押されていない場合は何もしない
+            if (!e.ctrlKey && !e.metaKey) return;
+
+            // 操作対象の画像を取得（現在選択されている画像）
+            const activeObj = fabricCanvasInstance.getActiveObject();
+            if (!activeObj) return;
+
+            let moved = false;
+            const moveStep = 1; // 1回あたりの移動量（ピクセル）
+
+            // 押されたキーに応じて移動方向を決定
+            switch (e.key) {
+                case 'ArrowUp':    // 上矢印
+                    activeObj.set('top', activeObj.top - moveStep);
+                    moved = true;
+                    break;
+                case 'ArrowDown':  // 下矢印
+                    activeObj.set('top', activeObj.top + moveStep);
+                    moved = true;
+                    break;
+                case 'ArrowLeft':  // 左矢印
+                    activeObj.set('left', activeObj.left - moveStep);
+                    moved = true;
+                    break;
+                case 'ArrowRight': // 右矢印
+                    activeObj.set('left', activeObj.left + moveStep);
+                    moved = true;
+                    break;
+            }
+
+            // 画像が移動した場合の処理
+            if (moved) {
+                e.preventDefault(); // 矢印キーによる画面のスクロールを防ぐ
+                fabricCanvasInstance.renderAll(); // キャンバスを再描画して移動を反映
+                fabricCanvasInstance.fire('object:modified'); // 変更があったことをツールに通知し「再合成ボタン」を有効にする
+            }
+        });        
+
+        // ラジオボタンの切り替えイベント
+        document.querySelectorAll('input[name="targetLayer"]').forEach(radio => {
+            radio.addEventListener('change', async () => {
+                if(filePairs.length > 0) {
+                    saveCurrentFabricConfig();
+                    await showCurrentPair();
+                }
+            });
+        });
+
+
+    });
+
+    function setupDropZone(zoneId, inputId, nameId, isFg) {
+        const zone = document.getElementById(zoneId);
+        const input = document.getElementById(inputId);
+        const nameDisplay = document.getElementById(nameId);
+
+        zone.addEventListener('click', () => input.click());
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            zone.addEventListener(eventName, e => { e.preventDefault(); e.stopPropagation(); }, false);
+        });
+        ['dragenter', 'dragover'].forEach(eventName => {
+            zone.addEventListener(eventName, () => zone.classList.add('dragover'), false);
+        });
+        ['dragleave', 'drop'].forEach(eventName => {
+            zone.addEventListener(eventName, () => zone.classList.remove('dragover'), false);
+        });
+        zone.addEventListener('drop', async (e) => {
+            if (e.dataTransfer.files.length > 0) {
+                input.files = e.dataTransfer.files;
+                await handleFileChange(isFg, input, nameDisplay);
+            }
+        });
+        input.addEventListener('change', async () => {
+            await handleFileChange(isFg, input, nameDisplay);
+        });
+    }
+
+    async function handleFileChange(isFg, input, display) {
+        const files = Array.from(input.files);
+        if (files.length === 0) return;
+
+        // ドロップ直後に、ファイル名表示エリアを「読み込み中」にする
+        const layerName = isFg ? "前景" : "後景";
+        display.innerHTML = '<span style="color: #ff9800; font-weight: bold;">⏳ 読み込み中...</span>';
+        
+        const validFiles = [];
+        
+        for (let i = 0; i < files.length; i++) {
+            const f = files[i];
+            
+            // 【追加】1ファイルごとに進捗を表示し、ブラウザの画面描画を更新させる隙間を作る
+            await setStatus(`${layerName}画像を読み込み・解析中... (${i + 1} / ${files.length})\n${f.name}`);
+
+            try {
+                await getCachedPngInfo(f);
+                validFiles.push(f);
+            } catch (e) {
+                alert(`【エラー】ファイル [${f.name}] は正常なPNG画像として読み込めませんでした。\n\n詳細: ${e.message}\n\n※このファイルは除外されます。`);
+            }
+        }
+        
+        // 既存のリストに追加する（同名ファイルは新しいもので上書きする）
+        if (isFg) {
+            const newNames = validFiles.map(f => f.name);
+            fgFilesList = fgFilesList.filter(f => !newNames.includes(f.name)).concat(validFiles);
+            // ファイル名で自然順ソート
+            fgFilesList.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+        } else {
+            const newNames = validFiles.map(f => f.name);
+            bgFilesList = bgFilesList.filter(f => !newNames.includes(f.name)).concat(validFiles);
+            // ファイル名で自然順ソート
+            bgFilesList.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+        }
+        
+        // input要素に現在の全ファイルを反映
+        const dt = new DataTransfer();
+        const targetList = isFg ? fgFilesList : bgFilesList;
+        targetList.forEach(f => dt.items.add(f));
+        input.files = dt.files;
+        
+        updateFileName(input, display, targetList);
+        await updatePairs();
+
+        // すべての読み込みが終わったら、ステータス表示を隠す
+        document.getElementById('status').classList.add('hidden');
+    }
+
+    // 引数にリストを追加し、リストの長さで表示を切り替え
+    function updateFileName(input, display, list) {
+        if(!list || list.length === 0) display.textContent = '';
+        else if(list.length === 1) display.textContent = `📄 ${list[0].name}`;
+        else display.textContent = `📄 ${list.length} ファイルを選択中`;
+    }
+
+    setupDropZone('fgDropZone', 'fgFile', 'fgFileName', true);
+    setupDropZone('bgDropZone', 'bgFile', 'bgFileName', false);
+
+    document.getElementById('swapBtn').addEventListener('click', async () => {
+        const temp = fgFilesList;
+        fgFilesList = bgFilesList;
+        bgFilesList = temp;
+
+        const fgInput = document.getElementById('fgFile');
+        const bgInput = document.getElementById('bgFile');
+        
+        const dtFg = new DataTransfer();
+        fgFilesList.forEach(f => dtFg.items.add(f));
+        fgInput.files = dtFg.files;
+
+        const dtBg = new DataTransfer();
+        bgFilesList.forEach(f => dtBg.items.add(f));
+        bgInput.files = dtBg.files;
+
+        updateFileName(fgInput, document.getElementById('fgFileName'), fgFilesList);
+        updateFileName(bgInput, document.getElementById('bgFileName'), bgFilesList);
+
+        ['sizeBase'].forEach(id => {
+            const select = document.getElementById(id);
+            select.value = (select.value === 'fg') ? 'bg' : 'fg';
+        });
+
+        filePairs.forEach(p => {
+            p.fabricConfig = null;
+            p.needsRebuild = true;
+        });
+        await updatePairs();
+    });
+
+    ['sizeBase'].forEach(id => {
+        document.getElementById(id).addEventListener('change', async () => {
+            if(filePairs.length > 0) {
+                filePairs.forEach(p => p.needsRebuild = true);
+                updateProcessBtnText();
+                filePairs.forEach(p => p.fabricConfig = null);
+                await showCurrentPair();
+            }
+        });
+    });
+
+    async function updatePairs() {
+        const oldPairs = [...filePairs];
+        filePairs = [];
+        
+        const processBtn = document.getElementById('processBtn');
+        const pairCountDisplay = document.getElementById('pairCountDisplay');
+        const pairSelect = document.getElementById('pairSelect');
+        
+        if(fgFilesList.length === 0 || bgFilesList.length === 0) {
+            pairCountDisplay.textContent = '';
+            document.getElementById('adjustArea').classList.add('hidden');
+            document.getElementById('fileInfoArea').classList.add('hidden');
+            processBtn.classList.add('hidden');
+            if (pairSelect) pairSelect.innerHTML = '';
+            return;
+        }
+        
+        for(let bg of bgFilesList) {
+            let fg = fgFilesList.find(f => f.name === bg.name);
+            if(fg) {
+                const existing = oldPairs.find(p => p.name === bg.name);
+                if (existing) {
+                    // 同名ファイルで再アップロードされた場合はリセット
+                    if (existing.bgFile !== bg || existing.fgFile !== fg) {
+                        existing.bgFile = bg;
+                        existing.fgFile = fg;
+                        existing.fgInfo = null;
+                        existing.bgInfo = null;
+                        existing.needsRebuild = true;
+                        existing.fabricConfig = null;
+                    }
+                    filePairs.push(existing);
+                } else {
+                    // 新規ペア
+                    filePairs.push({
+                        name: bg.name,
+                        bgFile: bg,
+                        fgFile: fg,
+                        fgInfo: null,
+                        bgInfo: null,
+                        fabricConfig: null,
+                        needsRebuild: true,
+                        generatedPngBlob: null
+                    });
+                }
+            }
+        }
+
+        // 【追加】生成されたペアもファイル名で自然順ソートを確実にかける
+        filePairs.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+        
+        if(filePairs.length > 0) {
+            pairCountDisplay.textContent = `✅ ${filePairs.length} 組のペアが見つかりました`;
+            
+            pairSelect.innerHTML = '';
+            filePairs.forEach((pair, index) => {
+                const option = document.createElement('option');
+                option.value = index;
+                option.textContent = `${index + 1} / ${filePairs.length} : ${pair.name}`;
+                pairSelect.appendChild(option);
+            });
+
+            // 現在のインデックスがはみ出た場合の補正
+            if (currentPairIndex >= filePairs.length) {
+                currentPairIndex = Math.max(0, filePairs.length - 1);
+            }
+
+            processBtn.classList.remove('hidden');
+            updateProcessBtnText();
+            await showCurrentPair();
+        } else {
+            pairCountDisplay.textContent = `⚠️ 名前が一致するファイルが見つかりません。`;
+            document.getElementById('adjustArea').classList.add('hidden');
+            document.getElementById('fileInfoArea').classList.add('hidden');
+            processBtn.classList.add('hidden');
+            if (pairSelect) pairSelect.innerHTML = '';
+        }
+    }
+
+    async function getPngInfo(file) {
+        const buffer = await readFile(file);
+        if (!buffer || buffer.byteLength === 0) {
+            throw new Error("ファイルデータが空（0バイト）です。");
+        }
+        
+        let img;
+        try {
+            img = UPNG.decode(buffer);
+        } catch(e) {
+            throw new Error("UPNG.jsでの解読に失敗しました。画像が破損しているか、非対応の形式です。");
+        }
+        
+        return {
+            width: img.width, height: img.height,
+            fileSizeKb: (file.size / 1024).toFixed(2)
+        };
+    }
+
+    async function getCachedPngInfo(file) {
+        if (pngInfoCache.has(file)) return pngInfoCache.get(file);
+        const info = await getPngInfo(file);
+        pngInfoCache.set(file, info);
+        return info;
+    }
+
+    async function showCurrentPair() {
+        if(isUpdatingPair || filePairs.length === 0) return;
+        isUpdatingPair = true;
+        
+        const pairSelect = document.getElementById('pairSelect');
+        if (pairSelect) {
+            pairSelect.value = currentPairIndex;
+        }
+        
+        try {
+            const pair = filePairs[currentPairIndex];
+            if(!pair.fgInfo) pair.fgInfo = await getCachedPngInfo(pair.fgFile);
+            if(!pair.bgInfo) pair.bgInfo = await getCachedPngInfo(pair.bgFile);
+            
+            updateFileInfoDisplay();
+            await ensureFabricConfig(pair);
+            await updateEditor(pair);
+        } catch(e) {
+            console.error(e);
+            alert(`ファイルの読み込み中にエラーが発生しました。\n詳細: ${e.message}`);
+        }
+        
+        isUpdatingPair = false;
+    }
+
+    document.getElementById('prevPairBtn').addEventListener('click', async () => {
+        if(filePairs.length === 0) return;
+        saveCurrentFabricConfig();
+        currentPairIndex = (currentPairIndex - 1 + filePairs.length) % filePairs.length;
+        await showCurrentPair();
+    });
+
+    document.getElementById('nextPairBtn').addEventListener('click', async () => {
+        if(filePairs.length === 0) return;
+        saveCurrentFabricConfig();
+        currentPairIndex = (currentPairIndex + 1) % filePairs.length;
+        await showCurrentPair();
+    });
+
+    document.getElementById('pairSelect').addEventListener('change', async (e) => {
+        if(filePairs.length === 0) return;
+        saveCurrentFabricConfig();
+        currentPairIndex = parseInt(e.target.value, 10);
+        await showCurrentPair();
+    });
+
+    function updateFileInfoDisplay() {
+        if(filePairs.length === 0) return;
+        const pair = filePairs[currentPairIndex];
+        document.getElementById('fileInfoArea').classList.remove('hidden');
+        
+        const sizeBase = document.getElementById('sizeBase').value;
+
+        if (pair.fgInfo) document.getElementById('fgInfoList').innerHTML = formatInfoHtml(pair.fgInfo, 'fg', sizeBase);
+        if (pair.bgInfo) document.getElementById('bgInfoList').innerHTML = formatInfoHtml(pair.bgInfo, 'bg', sizeBase);
+    }
+
+    function formatInfoHtml(info, type, sizeBase) {
+        const sizeStr = info.fileSizeKb > 1024 ? (info.fileSizeKb / 1024).toFixed(2) + ' MB' : info.fileSizeKb + ' KB';
+        const baseMark = " <span style='color:#007bff; font-weight:bold; font-size:12px; margin-left: 5px;'>★基準</span>";
+        return `
+            <li><strong>サイズ:</strong> ${info.width} × ${info.height} px${(type === sizeBase) ? baseMark : ""}</li>
+            <li><strong>ファイル容量:</strong> ${sizeStr}</li>
+        `;
+    }
+
+    function getImageDataForEditor(file, isFg) {
+        return new Promise((resolve, reject) => {
+            const url = URL.createObjectURL(file);
+            if (isFg) { if(currentFgUrl) URL.revokeObjectURL(currentFgUrl); currentFgUrl = url; }
+            else { if(currentBgUrl) URL.revokeObjectURL(currentBgUrl); currentBgUrl = url; }
+            const img = new Image();
+            img.onload = () => resolve({ width: img.width, height: img.height, url: url });
+            img.onerror = () => reject(new Error(`ブラウザでの画像プレビューに失敗しました (${file.name})`));
+            img.src = url;
+        });
+    }
+
+    function saveCurrentFabricConfig() {
+        if(!currentActiveFabricObj || filePairs.length === 0) return;
+        const pair = filePairs[currentPairIndex];
+        
+        if (pair.fabricConfig && pair.fabricConfig[currentActiveLayer]) {
+            const oldConf = pair.fabricConfig[currentActiveLayer];
+            if (oldConf.left !== currentActiveFabricObj.left ||
+                oldConf.top !== currentActiveFabricObj.top ||
+                oldConf.scaleX !== currentActiveFabricObj.scaleX ||
+                oldConf.scaleY !== currentActiveFabricObj.scaleY ||
+                oldConf.angle !== currentActiveFabricObj.angle) {
+                pair.needsRebuild = true;
+                updateProcessBtnText();
+            }
+
+            pair.fabricConfig[currentActiveLayer] = {
+                left: currentActiveFabricObj.left, 
+                top: currentActiveFabricObj.top,
+                scaleX: currentActiveFabricObj.scaleX, 
+                scaleY: currentActiveFabricObj.scaleY,
+                angle: currentActiveFabricObj.angle
+            };
+            pair.fabricConfig.canvasScale = canvasScale;
+        }
+    }
+
+    async function ensureFabricConfig(pair) {
+        if(pair.fabricConfig) return;
+        if(!pair.fgInfo) pair.fgInfo = await getCachedPngInfo(pair.fgFile);
+        if(!pair.bgInfo) pair.bgInfo = await getCachedPngInfo(pair.bgFile);
+        
+        const isBgBase = document.getElementById('sizeBase').value === 'bg';
+        
+        const resultW = isBgBase ? pair.bgInfo.width : pair.fgInfo.width;
+        const resultH = isBgBase ? pair.bgInfo.height : pair.fgInfo.height;
+        
+        let wrapperWidth = document.getElementById('canvasWrapper').clientWidth - 40; 
+        if(wrapperWidth <= 0) wrapperWidth = 800;
+        const availableWidth = Math.max(100, wrapperWidth - WORK_MARGIN * 2);
+        
+        const availableHeight = 300; 
+        const scaleX = resultW > availableWidth ? availableWidth / resultW : 1;
+        const scaleY = resultH > availableHeight ? availableHeight / resultH : 1;
+        let cScale = Math.min(scaleX, scaleY);
+        
+        const centerX = WORK_MARGIN + (resultW * cScale) / 2;
+        const centerY = WORK_MARGIN + (resultH * cScale) / 2;
+
+        // サイズに関わらず常に等倍（100%）で配置
+        pair.fabricConfig = { 
+            fg: { 
+                left: centerX, top: centerY, 
+                scaleX: cScale, 
+                scaleY: cScale, 
+                angle: 0 
+            },
+            bg: { 
+                left: centerX, top: centerY, 
+                scaleX: cScale, 
+                scaleY: cScale, 
+                angle: 0 
+            },
+            canvasScale: cScale 
+        };
+    }
+
+    async function updateEditor(pair) {
+        document.getElementById('adjustArea').classList.remove('hidden');
+        const [fgData, bgData] = await Promise.all([getImageDataForEditor(pair.fgFile, true), getImageDataForEditor(pair.bgFile, false)]);
+        
+        const isBgBase = document.getElementById('sizeBase').value === 'bg';
+        const targetLayer = document.querySelector('input[name="targetLayer"]:checked').value;
+        currentActiveLayer = targetLayer;
+        
+        const layerNotice = document.getElementById('layerNotice');
+        if (targetLayer === 'bg') {
+            layerNotice.innerHTML = "※後景を操作中は、確認しやすくするため前景が一時的に半透明で表示されます（合成結果には影響しません）。";
+        } else {
+            layerNotice.innerHTML = "※前景を操作中。必要に応じて枠外にはみ出した部分も確認・調整できます。";
+        }
+
+        const resultW = isBgBase ? bgData.width : fgData.width;
+        const resultH = isBgBase ? bgData.height : fgData.height;
+        
+        let wrapperWidth = document.getElementById('canvasWrapper').clientWidth - 40; 
+        if (wrapperWidth <= 0) wrapperWidth = 800;
+        const availableWidth = Math.max(100, wrapperWidth - WORK_MARGIN * 2);
+        
+        const availableHeight = 300;
+        const scaleX = resultW > availableWidth ? availableWidth / resultW : 1;
+        const scaleY = resultH > availableHeight ? availableHeight / resultH : 1;
+        canvasScale = Math.min(scaleX, scaleY);
+        
+        const canvasW = resultW * canvasScale;
+        const canvasH = resultH * canvasScale;
+
+        fabricCanvasInstance.setWidth(canvasW + WORK_MARGIN * 2);
+        fabricCanvasInstance.setHeight(canvasH + WORK_MARGIN * 2);
+        fabricCanvasInstance.clear();
+
+        const exportBgRect = new fabric.Rect({ left: WORK_MARGIN, top: WORK_MARGIN, width: canvasW, height: canvasH, fill: '#ffffff', selectable: false, evented: false });
+        const exportGuideRect = new fabric.Rect({ left: WORK_MARGIN, top: WORK_MARGIN, width: canvasW, height: canvasH, fill: 'transparent', stroke: '#ff4757', strokeWidth: 2, strokeDashArray: [6, 4], selectable: false, evented: false });
+
+        fabric.Image.fromURL(bgData.url, (bgImgObj) => {
+            const bgConf = pair.fabricConfig.bg;
+            bgImgObj.set({ 
+                left: bgConf.left, top: bgConf.top, originX: 'center', originY: 'center', 
+                scaleX: bgConf.scaleX, scaleY: bgConf.scaleY, angle: bgConf.angle,
+                transparentCorners: false, cornerColor: '#007bff', cornerStrokeColor: '#fff', borderColor: '#007bff', cornerSize: 12, padding: 5,
+                selectable: targetLayer === 'bg', evented: targetLayer === 'bg',
+                opacity: 1.0
+            });
+
+            fabric.Image.fromURL(fgData.url, (fgImgObj) => {
+                const fgConf = pair.fabricConfig.fg;
+                fgImgObj.set({ 
+                    left: fgConf.left, top: fgConf.top, originX: 'center', originY: 'center', 
+                    scaleX: fgConf.scaleX, scaleY: fgConf.scaleY, angle: fgConf.angle, 
+                    transparentCorners: false, cornerColor: '#007bff', cornerStrokeColor: '#fff', borderColor: '#007bff', cornerSize: 12, padding: 5,
+                    selectable: targetLayer === 'fg', evented: targetLayer === 'fg',
+                    opacity: targetLayer === 'bg' ? 0.4 : 1.0
+                });
+                
+                fabricCanvasInstance.add(exportBgRect);
+                fabricCanvasInstance.add(bgImgObj);
+                fabricCanvasInstance.add(fgImgObj);
+                fabricCanvasInstance.add(exportGuideRect); 
+                
+                const activeObj = targetLayer === 'fg' ? fgImgObj : bgImgObj;
+                fabricCanvasInstance.setActiveObject(activeObj);
+                currentActiveFabricObj = activeObj;
+            });
+        });
+    }
+
+    function readFile(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = e => resolve(e.target.result);
+            reader.onerror = reject;
+            reader.readAsArrayBuffer(file);
+        });
+    }
+
+    function setStatus(text) {
+        return new Promise(resolve => {
+            const statusEl = document.getElementById('status');
+            statusEl.innerText = text;
+            statusEl.classList.remove('hidden');
+            requestAnimationFrame(() => setTimeout(resolve, 30));
+        });
+    }
+
+    // 新設したエリア用の進捗表示関数
+    function setBatchStatus(text) {
+        return new Promise(resolve => {
+            const statusEl = document.getElementById('batchSaveStatus');
+            statusEl.innerText = text;
+            statusEl.classList.remove('hidden');
+            requestAnimationFrame(() => setTimeout(resolve, 30));
+        });
+    }
+
+    document.getElementById('processBtn').addEventListener('click', async () => {
+        if(filePairs.length === 0) return;
+        saveCurrentFabricConfig();
+        
+        document.getElementById('resultArea').classList.add('hidden');
+        document.getElementById('processBtn').disabled = true;
+        const btn = document.getElementById('processBtn');
+
+        try {
+            for(let i = 0; i < filePairs.length; i++) {
+                if (!filePairs[i].needsRebuild && filePairs[i].generatedPngBlob) {
+                    await setStatus(`ペア (${i+1}/${filePairs.length}) [${filePairs[i].name}] は変更なし (スキップ)`);
+                } else {
+                    await setStatus(`ペア (${i+1}/${filePairs.length}) [${filePairs[i].name}] を処理中...`);
+                    await processPair(filePairs[i]);
+                }
+            }
+            await setStatus('結果を描画しています...');
+            renderResultArea();
+            document.getElementById('resultArea').scrollIntoView({ behavior: 'smooth' });
+            
+            hasProcessedOnce = true;
+            updateProcessBtnText(); 
+        } catch(e) {
+            console.error(e);
+            alert('合成処理中にエラーが発生しました。');
+        } finally {
+            btn.disabled = false;
+            document.getElementById('status').classList.add('hidden');
+        }
+    });
+
+    async function processPair(pair) {
+        await ensureFabricConfig(pair);
+        
+        const conf = pair.fabricConfig;
+        
+        const fgActualLeft = (conf.fg.left - WORK_MARGIN) / conf.canvasScale;
+        const fgActualTop = (conf.fg.top - WORK_MARGIN) / conf.canvasScale;
+        const fgActualScaleX = conf.fg.scaleX / conf.canvasScale;
+        const fgActualScaleY = conf.fg.scaleY / conf.canvasScale;
+        const fgAngle = conf.fg.angle;
+
+        const bgActualLeft = (conf.bg.left - WORK_MARGIN) / conf.canvasScale;
+        const bgActualTop = (conf.bg.top - WORK_MARGIN) / conf.canvasScale;
+        const bgActualScaleX = conf.bg.scaleX / conf.canvasScale;
+        const bgActualScaleY = conf.bg.scaleY / conf.canvasScale;
+        const bgAngle = conf.bg.angle;
+
+        const fgBuffer = await readFile(pair.fgFile);
+        const bgBuffer = await readFile(pair.bgFile);
+        const fgImg = UPNG.decode(fgBuffer);
+        const bgImg = UPNG.decode(bgBuffer);
+        const fgFramesRGBA = UPNG.toRGBA8(fgImg);
+        const bgFramesRGBA = UPNG.toRGBA8(bgImg);
+
+        const sizeBase = document.getElementById('sizeBase').value;
+        const isBgBase = (sizeBase === 'bg');
+
+        const sizeImg = isBgBase ? bgImg : fgImg;
+        const resultWidth = sizeImg.width; 
+        const resultHeight = sizeImg.height;
+
+        // 静止画として合成する（APNGが入力された場合は1フレーム目を使用）
+        const bgFrameData = new Uint8ClampedArray(bgFramesRGBA[0]);
+        const fgFrameData = new Uint8ClampedArray(fgFramesRGBA[0]);
+
+        const canvas = document.createElement('canvas'); canvas.width = resultWidth; canvas.height = resultHeight;
+        const ctx = canvas.getContext('2d');
+
+        const bgCanvas = document.createElement('canvas'); bgCanvas.width = bgImg.width; bgCanvas.height = bgImg.height;
+        bgCanvas.getContext('2d').putImageData(new ImageData(bgFrameData, bgImg.width, bgImg.height), 0, 0);
+
+        const fgCanvas = document.createElement('canvas'); fgCanvas.width = fgImg.width; fgCanvas.height = fgImg.height;
+        fgCanvas.getContext('2d').putImageData(new ImageData(fgFrameData, fgImg.width, fgImg.height), 0, 0);
+
+        ctx.save(); 
+        ctx.translate(bgActualLeft, bgActualTop); 
+        ctx.rotate(bgAngle * Math.PI / 180); 
+        ctx.scale(bgActualScaleX, bgActualScaleY);
+        ctx.drawImage(bgCanvas, -bgImg.width / 2, -bgImg.height / 2); 
+        ctx.restore();
+
+        ctx.save(); 
+        ctx.translate(fgActualLeft, fgActualTop); 
+        ctx.rotate(fgAngle * Math.PI / 180); 
+        ctx.scale(fgActualScaleX, fgActualScaleY);
+        ctx.drawImage(fgCanvas, -fgImg.width / 2, -fgImg.height / 2); 
+        ctx.restore();
+
+        const resultImageData = ctx.getImageData(0, 0, resultWidth, resultHeight);
+        const pixels = resultImageData.data;
+        for (let j = 0; j < pixels.length; j += 4) {
+            if (pixels[j + 3] === 0) { pixels[j] = 0; pixels[j + 1] = 0; pixels[j + 2] = 0; }
+        }
+        const resultFramesBuffer = [resultImageData.data.buffer];
+
+        pair.encodingData = { framesBuffer: resultFramesBuffer, width: resultWidth, height: resultHeight };
+        const pngBuffer = UPNG.encode(resultFramesBuffer, resultWidth, resultHeight, 0);
+
+        pair.generatedPngBlob = new Blob([pngBuffer], { type: 'image/png' });
+        pair.resultWidth = resultWidth; pair.resultHeight = resultHeight;
+        
+        const kb = (pngBuffer.byteLength / 1024).toFixed(2);
+        pair.fileSizeStr = kb > 1024 ? `${(kb / 1024).toFixed(2)} MB` : `${kb} KB`;
+
+        pair.needsRebuild = false;
+    }
+
+    function renderResultArea() {
+        const resultList = document.getElementById('resultList');
+        resultList.innerHTML = '';
+        
+        filePairs.forEach((pair, index) => {
+            const pngUrl = URL.createObjectURL(pair.generatedPngBlob);
+
+            const card = document.createElement('div');
+            card.className = 'result-card';
+            card.innerHTML = `
+                <div>
+                    <h4 style="margin: 0 0 10px 0; font-size: 14px; word-break: break-all;">${pair.name}</h4>
+                    <div class="result-preview-box">
+                        <img id="preview-img-${index}" src="${pngUrl}" class="preview-img" style="max-width: 100%; max-height: 100%; object-fit: contain;">
+                    </div>
+                    <div style="font-size: 13px; color: #555; margin-bottom: 12px; text-align: left; line-height: 1.5; background: #f8f9fa; padding: 10px; border-radius: 4px;">
+                        <strong>サイズ:</strong> ${pair.resultWidth}x${pair.resultHeight} px<br>
+                        <strong style="color: #007bff;">元容量:</strong> ${pair.fileSizeStr}
+                    </div>
+                </div>
+                <div>
+                    <div style="display: flex; gap: 8px; justify-content: center; margin-bottom: 8px;">
+                        <button class="btn btn-success btn-sm" style="flex: 1; padding: 6px 2px; font-size: 12px;" onclick="saveIndividual(${index})">💾 保存</button>
+                        <button class="btn btn-danger btn-sm" style="flex: 1; padding: 6px 2px; font-size: 12px;" onclick="removePair(${index})">🗑️ 削除</button>
+                    </div>
+                </div>
+            `;
+            resultList.appendChild(card);
+        });
+        document.getElementById('resultArea').classList.remove('hidden');
+    }
+
+    // ペアを個別に削除する機能
+    window.removePair = async function(index) {
+        if (!confirm('このペアを削除しますか？')) return;
+        
+        const pairToRemove = filePairs[index];
+        const nameToRemove = pairToRemove.name;
+
+
+        // filePairsから削除
+        filePairs.splice(index, 1);
+
+        // fgFilesList, bgFilesList から削除
+        fgFilesList = fgFilesList.filter(f => f.name !== nameToRemove);
+        bgFilesList = bgFilesList.filter(f => f.name !== nameToRemove);
+
+        // inputタグのファイルを更新 (DataTransferを使用)
+        const updateInputFiles = (list, inputId, displayId) => {
+            const dt = new DataTransfer();
+            list.forEach(f => dt.items.add(f));
+            const input = document.getElementById(inputId);
+            input.files = dt.files;
+            updateFileName(input, document.getElementById(displayId), list);
+        }
+        updateInputFiles(fgFilesList, 'fgFile', 'fgFileName');
+        updateInputFiles(bgFilesList, 'bgFile', 'bgFileName');
+
+        const pairCountDisplay = document.getElementById('pairCountDisplay');
+        if (filePairs.length > 0) {
+            pairCountDisplay.textContent = `✅ ${filePairs.length} 組のペアが見つかりました`;
+            
+            const pairSelect = document.getElementById('pairSelect');
+            pairSelect.innerHTML = '';
+            filePairs.forEach((pair, idx) => {
+                const option = document.createElement('option');
+                option.value = idx;
+                option.textContent = `${idx + 1} / ${filePairs.length} : ${pair.name}`;
+                pairSelect.appendChild(option);
+            });
+
+            if (currentPairIndex >= filePairs.length) {
+                currentPairIndex = Math.max(0, filePairs.length - 1);
+            }
+            
+            renderResultArea(); 
+            updateProcessBtnText();
+            await showCurrentPair(); 
+        } else {
+            pairCountDisplay.textContent = '';
+            document.getElementById('adjustArea').classList.add('hidden');
+            document.getElementById('fileInfoArea').classList.add('hidden');
+            document.getElementById('processBtn').classList.add('hidden');
+            document.getElementById('resultArea').classList.add('hidden');
+            
+            const pairSelect = document.getElementById('pairSelect');
+            if(pairSelect) pairSelect.innerHTML = '';
+            hasProcessedOnce = false;
+        }
+    };
+
+
+
+    async function saveBlob(blob, filename) {
+        // スマホ・タブレットからのアクセスか判定する
+        const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+        
+        // BlobからFileオブジェクトを作成 (ZIPと画像が混在するためファイル名から推測)
+        const mimeType = blob.type || (filename.endsWith('.zip') ? 'application/zip' : 'image/png');
+        const file = new File([blob], filename, { type: mimeType });
+
+        // スマホの場合のみ共有メニューを開く
+        if (isMobile && navigator.canShare && navigator.canShare({ files: [file] })) {
+            try {
+                await navigator.share({
+                    files: [file],
+                    title: filename // 共有時のタイトルをファイル名に設定
+                });
+            } catch (err) {
+                console.log('共有がキャンセルされました:', err);
+            }
+        } else {
+            // PC等の場合、または共有非対応の環境：ワンクリックで直接ダウンロード
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.download = filename;
+            link.href = url;
+            // 正常にクリックイベントを発火させるため、一度bodyに追加する
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+    }
+
+    async function getCompressedBlob(pair, targetBytes) {
+        const workFrames = pair.encodingData.framesBuffer;
+        const colorStrategies = [256, 220, 180, 150, 120, 90, 70, 50, 30, 16];
+        
+        let bestBuffer = null;
+        for (let i = 0; i < colorStrategies.length; i++) {
+            const pngBuffer = UPNG.encode(workFrames, pair.encodingData.width, pair.encodingData.height, colorStrategies[i]);
+            bestBuffer = pngBuffer;
+            if (pngBuffer.byteLength <= targetBytes) break;
+        }
+        return new Blob([bestBuffer], { type: 'image/png' });
+    }
+
+    window.saveIndividual = async function(index) {
+        const pair = filePairs[index];
+        
+        // ① クリックされたボタンを取得し、一時的に「処理中...」にする
+        const btn = document.querySelectorAll('.result-card')[index].querySelector('.btn-success');
+        const originalText = btn.innerText; // 元の文字（💾 保存）を覚えておく
+        btn.disabled = true; // ボタンを連打できないようにする
+        btn.innerText = "処理中..."; // 文字を書き換える
+
+        // ② 処理全体を try ～ finally で囲む
+        try {
+            const sizeMode = document.querySelector('input[name="saveSize"]:checked').value;
+            let targetBytes = Infinity;
+            if (sizeMode === "1024") targetBytes = 1024 * 1024;
+            else if (sizeMode === "300") targetBytes = 300 * 1024;
+
+            if (sizeMode === "original" || pair.generatedPngBlob.size <= targetBytes) {
+                // 元のサイズで保存する場合
+                await saveBlob(pair.generatedPngBlob, pair.name);
+            } else {
+                // 圧縮が必要な場合
+                await setStatus(`[${pair.name}] 容量調整中...`);
+                const blob = await getCompressedBlob(pair, targetBytes);
+                await setStatus('保存しています...');
+                await saveBlob(blob, pair.name);
+            }
+        } catch (e) {
+            console.error(e); 
+            alert('保存中にエラーが発生しました。');
+        } finally {
+            // ③ 処理が終わったら、ボタンの状態を元に戻す
+            document.getElementById('status').classList.add('hidden');
+            btn.disabled = false; // ボタンを再び押せるようにする
+            btn.innerText = originalText; // 文字を元の「💾 保存」に戻す
+        }
+    };
+
+
+
+    document.getElementById('saveAllBtn').addEventListener('click', async () => {
+        const sizeMode = document.querySelector('input[name="saveSize"]:checked').value;
+        const btn = document.getElementById('saveAllBtn');
+        const originalText = btn.innerText;
+        btn.disabled = true;
+        btn.innerText = "処理中...";
+        
+        try {
+            const zip = new JSZip();
+
+            for (let i = 0; i < filePairs.length; i++) {
+                const pair = filePairs[i];
+                let targetBytes = Infinity;
+                if (sizeMode === "1024") targetBytes = 1024 * 1024;
+                else if (sizeMode === "300") targetBytes = 300 * 1024;
+
+                let finalBlob = pair.generatedPngBlob;
+                if (sizeMode !== "original" && pair.generatedPngBlob.size > targetBytes) {
+                    await setBatchStatus(`(${i+1}/${filePairs.length}) ${pair.name} を圧縮中...`); // 変更箇所
+                    finalBlob = await getCompressedBlob(pair, targetBytes);
+                }
+                zip.file(pair.name, finalBlob);
+            }
+            
+            await setBatchStatus('一括保存用 ZIP を生成しています...'); // 変更箇所
+            const zipBlob = await zip.generateAsync({ type: 'blob' });
+            await saveBlob(zipBlob, 'merged_pngs.zip');
+        } catch (e) {
+            console.error(e); alert('一括保存中にエラーが発生しました。');
+        } finally {
+            document.getElementById('batchSaveStatus').classList.add('hidden'); // 変更箇所
+            btn.disabled = false;
+            btn.innerText = originalText;
+        }
+    });
+
+</script>
+</body>
+</html>
