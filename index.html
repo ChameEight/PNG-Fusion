@@ -282,7 +282,7 @@
         <button id="saveAllBtn" class="btn btn-success">📦 PNG一括保存 (ZIP)</button>
     </div>
     
-    <!-- ▼ここを追加▼ 一括保存用のステータス表示エリア -->
+    <!-- 一括保存用のステータス表示エリア -->
     <div id="batchSaveStatus" class="hidden" style="font-weight: bold; color: #d9534f; margin-bottom: 25px; text-align: center; font-size: 16px;"></div>
 
     <div id="resultList" style="display: flex; flex-wrap: wrap; gap: 20px; align-items: stretch; justify-content: center;">
@@ -312,11 +312,22 @@
     // 一度でも合成を行ったかを判定するフラグ
     let hasProcessedOnce = false;
 
-
     // 画像情報を保持するキャッシュ
     const pngInfoCache = new Map();
 
     const WORK_MARGIN = 50;
+
+    // 現在のラッパー幅から適切なキャンバス表示スケールを計算する共通関数
+    function calculateCanvasScale(resultW, resultH) {
+        const wrapper = document.getElementById('canvasWrapper');
+        let wrapperWidth = wrapper ? wrapper.clientWidth - 40 : 0;
+        if (wrapperWidth <= 0) wrapperWidth = 360;
+        const availableWidth = Math.max(100, wrapperWidth - WORK_MARGIN * 2);
+        const availableHeight = 300;
+        const scaleX = resultW > availableWidth ? availableWidth / resultW : 1;
+        const scaleY = resultH > availableHeight ? availableHeight / resultH : 1;
+        return Math.min(scaleX, scaleY);
+    }
 
     // ボタンのテキストを状態に応じて更新する関数
     function updateProcessBtnText() {
@@ -346,43 +357,39 @@
             }
         });
 
-	//Ctrl + 矢印キーで画像を微調整する機能
+        // Ctrl + 矢印キーで画像を微調整する機能
         window.addEventListener('keydown', (e) => {
-            // Ctrlキー（Macの場合はCommandキーも）が押されていない場合は何もしない
             if (!e.ctrlKey && !e.metaKey) return;
 
-            // 操作対象の画像を取得（現在選択されている画像）
             const activeObj = fabricCanvasInstance.getActiveObject();
             if (!activeObj) return;
 
             let moved = false;
-            const moveStep = 1; // 1回あたりの移動量（ピクセル）
+            const moveStep = 1;
 
-            // 押されたキーに応じて移動方向を決定
             switch (e.key) {
-                case 'ArrowUp':    // 上矢印
+                case 'ArrowUp':
                     activeObj.set('top', activeObj.top - moveStep);
                     moved = true;
                     break;
-                case 'ArrowDown':  // 下矢印
+                case 'ArrowDown':
                     activeObj.set('top', activeObj.top + moveStep);
                     moved = true;
                     break;
-                case 'ArrowLeft':  // 左矢印
+                case 'ArrowLeft':
                     activeObj.set('left', activeObj.left - moveStep);
                     moved = true;
                     break;
-                case 'ArrowRight': // 右矢印
+                case 'ArrowRight':
                     activeObj.set('left', activeObj.left + moveStep);
                     moved = true;
                     break;
             }
 
-            // 画像が移動した場合の処理
             if (moved) {
-                e.preventDefault(); // 矢印キーによる画面のスクロールを防ぐ
-                fabricCanvasInstance.renderAll(); // キャンバスを再描画して移動を反映
-                fabricCanvasInstance.fire('object:modified'); // 変更があったことをツールに通知し「再合成ボタン」を有効にする
+                e.preventDefault();
+                fabricCanvasInstance.renderAll();
+                fabricCanvasInstance.fire('object:modified');
             }
         });        
 
@@ -395,8 +402,6 @@
                 }
             });
         });
-
-
     });
 
     function setupDropZone(zoneId, inputId, nameId, isFg) {
@@ -429,7 +434,6 @@
         const files = Array.from(input.files);
         if (files.length === 0) return;
 
-        // ドロップ直後に、ファイル名表示エリアを「読み込み中」にする
         const layerName = isFg ? "前景" : "後景";
         display.innerHTML = '<span style="color: #ff9800; font-weight: bold;">⏳ 読み込み中...</span>';
         
@@ -438,7 +442,6 @@
         for (let i = 0; i < files.length; i++) {
             const f = files[i];
             
-            // 【追加】1ファイルごとに進捗を表示し、ブラウザの画面描画を更新させる隙間を作る
             await setStatus(`${layerName}画像を読み込み・解析中... (${i + 1} / ${files.length})\n${f.name}`);
 
             try {
@@ -449,20 +452,16 @@
             }
         }
         
-        // 既存のリストに追加する（同名ファイルは新しいもので上書きする）
         if (isFg) {
             const newNames = validFiles.map(f => f.name);
             fgFilesList = fgFilesList.filter(f => !newNames.includes(f.name)).concat(validFiles);
-            // ファイル名で自然順ソート
             fgFilesList.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
         } else {
             const newNames = validFiles.map(f => f.name);
             bgFilesList = bgFilesList.filter(f => !newNames.includes(f.name)).concat(validFiles);
-            // ファイル名で自然順ソート
             bgFilesList.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
         }
         
-        // input要素に現在の全ファイルを反映
         const dt = new DataTransfer();
         const targetList = isFg ? fgFilesList : bgFilesList;
         targetList.forEach(f => dt.items.add(f));
@@ -471,11 +470,9 @@
         updateFileName(input, display, targetList);
         await updatePairs();
 
-        // すべての読み込みが終わったら、ステータス表示を隠す
         document.getElementById('status').classList.add('hidden');
     }
 
-    // 引数にリストを追加し、リストの長さで表示を切り替え
     function updateFileName(input, display, list) {
         if(!list || list.length === 0) display.textContent = '';
         else if(list.length === 1) display.textContent = `📄 ${list[0].name}`;
@@ -549,7 +546,6 @@
             if(fg) {
                 const existing = oldPairs.find(p => p.name === bg.name);
                 if (existing) {
-                    // 同名ファイルで再アップロードされた場合はリセット
                     if (existing.bgFile !== bg || existing.fgFile !== fg) {
                         existing.bgFile = bg;
                         existing.fgFile = fg;
@@ -560,7 +556,6 @@
                     }
                     filePairs.push(existing);
                 } else {
-                    // 新規ペア
                     filePairs.push({
                         name: bg.name,
                         bgFile: bg,
@@ -575,7 +570,6 @@
             }
         }
 
-        // 【追加】生成されたペアもファイル名で自然順ソートを確実にかける
         filePairs.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
         
         if(filePairs.length > 0) {
@@ -589,7 +583,6 @@
                 pairSelect.appendChild(option);
             });
 
-            // 現在のインデックスがはみ出た場合の補正
             if (currentPairIndex >= filePairs.length) {
                 currentPairIndex = Math.max(0, filePairs.length - 1);
             }
@@ -647,6 +640,8 @@
             if(!pair.bgInfo) pair.bgInfo = await getCachedPngInfo(pair.bgFile);
             
             updateFileInfoDisplay();
+            // 実際のキャンバス表示領域の幅を正しく取得するため、初期配置計算の前に表示する
+            document.getElementById('adjustArea').classList.remove('hidden');
             await ensureFabricConfig(pair);
             await updateEditor(pair);
         } catch(e) {
@@ -737,23 +732,29 @@
     }
 
     async function ensureFabricConfig(pair) {
-        if(pair.fabricConfig) return;
         if(!pair.fgInfo) pair.fgInfo = await getCachedPngInfo(pair.fgFile);
         if(!pair.bgInfo) pair.bgInfo = await getCachedPngInfo(pair.bgFile);
         
         const isBgBase = document.getElementById('sizeBase').value === 'bg';
-        
         const resultW = isBgBase ? pair.bgInfo.width : pair.fgInfo.width;
         const resultH = isBgBase ? pair.bgInfo.height : pair.fgInfo.height;
-        
-        let wrapperWidth = document.getElementById('canvasWrapper').clientWidth - 40; 
-        if(wrapperWidth <= 0) wrapperWidth = 800;
-        const availableWidth = Math.max(100, wrapperWidth - WORK_MARGIN * 2);
-        
-        const availableHeight = 300; 
-        const scaleX = resultW > availableWidth ? availableWidth / resultW : 1;
-        const scaleY = resultH > availableHeight ? availableHeight / resultH : 1;
-        let cScale = Math.min(scaleX, scaleY);
+        const cScale = calculateCanvasScale(resultW, resultH);
+
+        // 既に設定がある場合でも、表示幅が変わっていれば比率に合わせて座標とスケールを補正
+        if (pair.fabricConfig) {
+            if (pair.fabricConfig.canvasScale && pair.fabricConfig.canvasScale !== cScale) {
+                const ratio = cScale / pair.fabricConfig.canvasScale;
+                ['fg', 'bg'].forEach(layer => {
+                    const conf = pair.fabricConfig[layer];
+                    conf.left = WORK_MARGIN + (conf.left - WORK_MARGIN) * ratio;
+                    conf.top = WORK_MARGIN + (conf.top - WORK_MARGIN) * ratio;
+                    conf.scaleX *= ratio;
+                    conf.scaleY *= ratio;
+                });
+                pair.fabricConfig.canvasScale = cScale;
+            }
+            return;
+        }
         
         const centerX = WORK_MARGIN + (resultW * cScale) / 2;
         const centerY = WORK_MARGIN + (resultH * cScale) / 2;
@@ -794,14 +795,7 @@
         const resultW = isBgBase ? bgData.width : fgData.width;
         const resultH = isBgBase ? bgData.height : fgData.height;
         
-        let wrapperWidth = document.getElementById('canvasWrapper').clientWidth - 40; 
-        if (wrapperWidth <= 0) wrapperWidth = 800;
-        const availableWidth = Math.max(100, wrapperWidth - WORK_MARGIN * 2);
-        
-        const availableHeight = 300;
-        const scaleX = resultW > availableWidth ? availableWidth / resultW : 1;
-        const scaleY = resultH > availableHeight ? availableHeight / resultH : 1;
-        canvasScale = Math.min(scaleX, scaleY);
+        canvasScale = calculateCanvasScale(resultW, resultH);
         
         const canvasW = resultW * canvasScale;
         const canvasH = resultH * canvasScale;
@@ -863,7 +857,6 @@
         });
     }
 
-    // 新設したエリア用の進捗表示関数
     function setBatchStatus(text) {
         return new Promise(resolve => {
             const statusEl = document.getElementById('batchSaveStatus');
@@ -1021,15 +1014,11 @@
         const pairToRemove = filePairs[index];
         const nameToRemove = pairToRemove.name;
 
-
-        // filePairsから削除
         filePairs.splice(index, 1);
 
-        // fgFilesList, bgFilesList から削除
         fgFilesList = fgFilesList.filter(f => f.name !== nameToRemove);
         bgFilesList = bgFilesList.filter(f => f.name !== nameToRemove);
 
-        // inputタグのファイルを更新 (DataTransferを使用)
         const updateInputFiles = (list, inputId, displayId) => {
             const dt = new DataTransfer();
             list.forEach(f => dt.items.add(f));
@@ -1073,33 +1062,25 @@
         }
     };
 
-
-
     async function saveBlob(blob, filename) {
-        // スマホ・タブレットからのアクセスか判定する
         const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-        
-        // BlobからFileオブジェクトを作成 (ZIPと画像が混在するためファイル名から推測)
         const mimeType = blob.type || (filename.endsWith('.zip') ? 'application/zip' : 'image/png');
         const file = new File([blob], filename, { type: mimeType });
 
-        // スマホの場合のみ共有メニューを開く
         if (isMobile && navigator.canShare && navigator.canShare({ files: [file] })) {
             try {
                 await navigator.share({
                     files: [file],
-                    title: filename // 共有時のタイトルをファイル名に設定
+                    title: filename
                 });
             } catch (err) {
                 console.log('共有がキャンセルされました:', err);
             }
         } else {
-            // PC等の場合、または共有非対応の環境：ワンクリックで直接ダウンロード
             const url = URL.createObjectURL(blob);
             const link = document.createElement('a');
             link.download = filename;
             link.href = url;
-            // 正常にクリックイベントを発火させるため、一度bodyに追加する
             document.body.appendChild(link);
             link.click();
             link.remove();
@@ -1123,13 +1104,11 @@
     window.saveIndividual = async function(index) {
         const pair = filePairs[index];
         
-        // ① クリックされたボタンを取得し、一時的に「処理中...」にする
         const btn = document.querySelectorAll('.result-card')[index].querySelector('.btn-success');
-        const originalText = btn.innerText; // 元の文字（💾 保存）を覚えておく
-        btn.disabled = true; // ボタンを連打できないようにする
-        btn.innerText = "処理中..."; // 文字を書き換える
+        const originalText = btn.innerText;
+        btn.disabled = true;
+        btn.innerText = "処理中...";
 
-        // ② 処理全体を try ～ finally で囲む
         try {
             const sizeMode = document.querySelector('input[name="saveSize"]:checked').value;
             let targetBytes = Infinity;
@@ -1137,10 +1116,8 @@
             else if (sizeMode === "300") targetBytes = 300 * 1024;
 
             if (sizeMode === "original" || pair.generatedPngBlob.size <= targetBytes) {
-                // 元のサイズで保存する場合
                 await saveBlob(pair.generatedPngBlob, pair.name);
             } else {
-                // 圧縮が必要な場合
                 await setStatus(`[${pair.name}] 容量調整中...`);
                 const blob = await getCompressedBlob(pair, targetBytes);
                 await setStatus('保存しています...');
@@ -1150,14 +1127,11 @@
             console.error(e); 
             alert('保存中にエラーが発生しました。');
         } finally {
-            // ③ 処理が終わったら、ボタンの状態を元に戻す
             document.getElementById('status').classList.add('hidden');
-            btn.disabled = false; // ボタンを再び押せるようにする
-            btn.innerText = originalText; // 文字を元の「💾 保存」に戻す
+            btn.disabled = false;
+            btn.innerText = originalText;
         }
     };
-
-
 
     document.getElementById('saveAllBtn').addEventListener('click', async () => {
         const sizeMode = document.querySelector('input[name="saveSize"]:checked').value;
@@ -1177,19 +1151,19 @@
 
                 let finalBlob = pair.generatedPngBlob;
                 if (sizeMode !== "original" && pair.generatedPngBlob.size > targetBytes) {
-                    await setBatchStatus(`(${i+1}/${filePairs.length}) ${pair.name} を圧縮中...`); // 変更箇所
+                    await setBatchStatus(`(${i+1}/${filePairs.length}) ${pair.name} を圧縮中...`);
                     finalBlob = await getCompressedBlob(pair, targetBytes);
                 }
                 zip.file(pair.name, finalBlob);
             }
             
-            await setBatchStatus('一括保存用 ZIP を生成しています...'); // 変更箇所
+            await setBatchStatus('一括保存用 ZIP を生成しています...');
             const zipBlob = await zip.generateAsync({ type: 'blob' });
             await saveBlob(zipBlob, 'merged_pngs.zip');
         } catch (e) {
             console.error(e); alert('一括保存中にエラーが発生しました。');
         } finally {
-            document.getElementById('batchSaveStatus').classList.add('hidden'); // 変更箇所
+            document.getElementById('batchSaveStatus').classList.add('hidden');
             btn.disabled = false;
             btn.innerText = originalText;
         }
